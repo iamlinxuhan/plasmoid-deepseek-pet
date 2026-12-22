@@ -1,12 +1,15 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
-import org.kde.plasma.components 3.0 as PlasmaComponents3
 import "AnimCatalog.js" as Catalog
 
 /*
  * 菜单本体（纯 Item）。普通桌面组件里套在 QQC2.Popup 里；
  * Layer Shell 模式里放进独立的 LayerPetMenuWindow，保证菜单自己也在最上层。
+ * 视觉参考 XiaoFan-Pet 的浅色圆角卡片风格，使用独立的蓝色系配色，
+ * 不随 Plasma 主题变化。左侧分类栏方便浏览大量动作。
  */
 Rectangle {
     id: menu
@@ -14,7 +17,7 @@ Rectangle {
     property bool petSleeping: false
     property bool hasSleep: true
     property int categoryIndex: 0
-    property var actionListRef: actionList
+    property var actionListRef: actionGrid
     property var allCategories: []
 
     signal playRequested(string name)
@@ -28,16 +31,46 @@ Rectangle {
     signal configureRequested()
     signal dismissRequested()
 
-    width: Kirigami.Units.gridUnit * 28
-    height: Kirigami.Units.gridUnit * 32
+    readonly property string currentCategoryId: allCategories[categoryIndex] ? allCategories[categoryIndex].id : ""
+    readonly property var currentActions: allCategories[categoryIndex] ? allCategories[categoryIndex].actions : []
+
+    width: 504
+    height: 576
     color: "transparent"
     focus: true
     Keys.onEscapePressed: menu.dismissRequested()
 
-    component MenuButton: PlasmaComponents3.Button {
-        Layout.fillWidth: true
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 1.9
-        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.9
+    component BlueButton: QQC2.Button {
+        id: control
+        property bool active: false
+
+        implicitHeight: 30
+        font.pixelSize: 12
+        padding: 4
+
+        background: Rectangle {
+            radius: 8
+            color: control.down ? "#a9cdf4"
+                 : control.hovered ? "#d2e6fb"
+                 : control.active ? "#c6dff9"
+                 : "#e6f1fd"
+            border.width: 1
+            border.color: control.down ? "#4a86c8"
+                        : control.hovered ? "#6fa1d4"
+                        : "#8fb8de"
+            Behavior on color { ColorAnimation { duration: 90 } }
+            Behavior on border.color { ColorAnimation { duration: 90 } }
+        }
+
+        contentItem: Text {
+            text: control.text
+            color: "#20405f"
+            font.pixelSize: control.font.pixelSize
+            font.bold: control.font.bold
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
     }
 
     Component.onCompleted: rebuild()
@@ -70,140 +103,213 @@ Rectangle {
         repeat: false
         onTriggered: {
             categoryList.positionViewAtBeginning();
-            actionList.contentY = 0;
+            actionGrid.contentY = 0;
         }
     }
 
     Kirigami.ShadowedRectangle {
         anchors.fill: parent
-        color: Kirigami.Theme.backgroundColor
-        radius: Kirigami.Units.smallSpacing
+        anchors.margins: 1
+        color: "#f6faff"
+        radius: 14
         border.width: 1
-        border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.16)
+        border.color: "#a9c4e0"
         shadow.size: 18
-        shadow.color: Qt.rgba(0, 0, 0, 0.35)
+        shadow.color: Qt.rgba(0, 0, 0, 0.28)
         shadow.yOffset: 4
-    }
-
-    Item {
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.margins: 6
-        width: 34
-        height: 34
-        z: 20
-
-        Rectangle {
-            anchors.fill: parent
-            radius: 17
-            color: closeArea.containsMouse ? Qt.rgba(Kirigami.Theme.textColor.r,
-                                                       Kirigami.Theme.textColor.g,
-                                                       Kirigami.Theme.textColor.b, 0.10)
-                                            : "transparent"
-        }
-        Text {
-            anchors.centerIn: parent
-            text: "×"
-            color: Kirigami.Theme.textColor
-            opacity: 0.75
-            font.pixelSize: 20
-        }
-        MouseArea {
-            id: closeArea
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: menu.dismissRequested()
-        }
     }
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 0
+        anchors.margins: 12
+        spacing: 8
 
+        // 标题栏
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Text {
+                Layout.fillWidth: true
+                text: "大肥鱼桌宠"
+                font.bold: true
+                font.pixelSize: 15
+                color: "#1d3550"
+                elide: Text.ElideRight
+            }
+
+            BlueButton {
+                text: "×"
+                implicitWidth: 28
+                implicitHeight: 26
+                padding: 0
+                onClicked: menu.dismissRequested()
+            }
+        }
+
+        // 主体：左侧分类 + 右侧动作
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: Kirigami.Units.smallSpacing
-            spacing: Kirigami.Units.smallSpacing
+            spacing: 10
 
             ListView {
                 id: categoryList
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 7
+                Layout.preferredWidth: 126
                 Layout.fillHeight: true
                 clip: true
                 model: menu.allCategories
                 currentIndex: menu.categoryIndex
+                spacing: 4
 
-                delegate: PlasmaComponents3.ItemDelegate {
-                    width: ListView.view.width
-                    height: 40
-                    text: modelData.id
-                    checkable: true
-                    checked: index === menu.categoryIndex
-                    onClicked: menu.categoryIndex = index
-                }
+                delegate: Item {
+                    id: catItem
 
-                PlasmaComponents3.ScrollBar.vertical: PlasmaComponents3.ScrollBar {}
-            }
+                    required property var modelData
+                    required property int index
 
-            Rectangle {
-                Layout.fillHeight: true
-                Layout.preferredWidth: 1
-                color: Kirigami.Theme.textColor
-                opacity: 0.14
-            }
+                    readonly property bool selected: index === menu.categoryIndex
 
-            ListView {
-                id: actionList
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                model: menu.allCategories[menu.categoryIndex] ? menu.allCategories[menu.categoryIndex].actions : []
-
-                delegate: PlasmaComponents3.ItemDelegate {
                     width: ListView.view.width
                     height: 36
-                    text: modelData
-                    onClicked: {
-                        menu.playRequested(modelData);
-                        menu.dismissRequested();
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 8
+                        color: catItem.selected
+                               ? (catHover.containsMouse ? "#c3dcf8" : "#d2e6fb")
+                               : (catHover.containsMouse ? "#e6f1fd" : "transparent")
+                        border.width: catItem.selected ? 1 : 0
+                        border.color: "#8fb8de"
+                        Behavior on color { ColorAnimation { duration: 90 } }
+                    }
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        anchors.right: parent.right
+                        anchors.rightMargin: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: catItem.modelData.id
+                        color: catItem.selected ? "#17324f" : "#466684"
+                        font.pixelSize: 13
+                        font.bold: catItem.selected
+                        elide: Text.ElideRight
+                    }
+
+                    MouseArea {
+                        id: catHover
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: menu.categoryIndex = catItem.index
                     }
                 }
+            }
 
-                onModelChanged: Qt.callLater(function () { contentY = 0; })
+            // 右侧动作区
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 6
 
-                PlasmaComponents3.ScrollBar.vertical: PlasmaComponents3.ScrollBar {
-                    policy: PlasmaComponents3.ScrollBar.AlwaysOn
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        text: menu.currentCategoryId
+                        font.bold: true
+                        font.pixelSize: 13
+                        color: "#2b6099"
+                    }
+                    Text {
+                        text: menu.currentActions.length + " 项"
+                        font.pixelSize: 11
+                        color: "#6b8aa8"
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    GridView {
+                        id: actionGrid
+                        anchors.fill: parent
+                        anchors.rightMargin: 8
+                        clip: true
+                        model: menu.currentActions
+                        cellWidth: width / 2
+                        cellHeight: 35
+                        boundsBehavior: Flickable.StopAtBounds
+                        flickableDirection: Flickable.VerticalFlick
+
+                        delegate: BlueButton {
+                            id: actionButton
+
+                            required property string modelData
+
+                            width: actionGrid.cellWidth - 6
+                            height: 30
+                            text: modelData
+                            onClicked: {
+                                menu.playRequested(actionButton.modelData);
+                                menu.dismissRequested();
+                            }
+                        }
+
+                        onModelChanged: Qt.callLater(function () { contentY = 0; })
+                    }
+
+                    // 细滚动条
+                    Rectangle {
+                        visible: actionGrid.contentHeight > actionGrid.height
+                        anchors.right: parent.right
+                        anchors.rightMargin: 1
+                        width: 4
+                        radius: width / 2
+                        color: "#7fa6cb"
+                        opacity: 0.55
+                        height: Math.max(28, actionGrid.height * actionGrid.height / actionGrid.contentHeight)
+                        y: actionGrid.contentHeight > actionGrid.height
+                           ? (actionGrid.height - height) * actionGrid.contentY / (actionGrid.contentHeight - actionGrid.height)
+                           : 0
+                        Behavior on y { SmoothedAnimation { duration: 80 } }
+                    }
                 }
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Kirigami.Theme.textColor
-            opacity: 0.14
-        }
-
+        // 底部快捷操作
         RowLayout {
             Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.smallSpacing
-            spacing: Kirigami.Units.smallSpacing
+            spacing: 6
 
-            MenuButton {
+            BlueButton {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
                 text: "待机"
                 onClicked: { menu.idleRequested(); menu.dismissRequested(); }
             }
-            MenuButton {
+            BlueButton {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
                 text: "转身"
                 onClicked: { menu.turnRequested(); menu.dismissRequested(); }
             }
-            MenuButton {
+            BlueButton {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
                 text: "回原位"
                 onClicked: { menu.resetRequested(); menu.dismissRequested(); }
             }
-            MenuButton {
+            BlueButton {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
                 text: menu.petSleeping ? "叫醒" : "睡觉"
+                active: menu.petSleeping
                 visible: menu.hasSleep
                 onClicked: {
                     if (menu.petSleeping) {
@@ -214,11 +320,15 @@ Rectangle {
                     menu.dismissRequested();
                 }
             }
-            MenuButton {
+            BlueButton {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
                 text: "报时"
                 onClicked: { menu.chimeRequested(); menu.dismissRequested(); }
             }
-            MenuButton {
+            BlueButton {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 32
                 text: "设置"
                 onClicked: { menu.configureRequested(); menu.dismissRequested(); }
             }
