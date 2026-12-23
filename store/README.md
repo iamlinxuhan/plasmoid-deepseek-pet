@@ -14,3 +14,5 @@ Product Logo 要求 20×20–2000×2000、≤ 2MB。
 - 抖音：`douyin-cover.png`（1080×1920）
 - 六种构图：`covers/deepseek-pet-cover-16x9.png`、`-16x10`、`-4x3`、`-3x4`、`-9x16`、`-1x1`
 - 生成脚本：`promo/covers_pet.py`
+
+发布文案与表单字段整理在 `store/STORE.md`，更新版本时可直接复制。
